@@ -2,50 +2,58 @@
 # Spot node (4 vCPU / 16 GiB). Tuned so Artifactory + PostgreSQL + ArgoCD fit.
 #
 # Chart: https://charts.jfrog.io — artifactory-oss
-# Canonical values file; mirrored to values.yaml for the Argo CD valueFiles entry.
+# All keys live under the artifactory sub-chart (see chart values.yaml).
 
-# Single-replica Artifactory with constrained heap for the 16 GiB node.
 artifactory:
-  replicaCount: 1
-  resources:
-    requests:
-      cpu: "500m"
-      memory: "2Gi"
-    limits:
-      cpu: "1500m"
-      memory: "3Gi"
-  javaOpts:
-    xms: "1g"
-    xmx: "2g"
-  # Avoid PVC resize surprises on Spot churn; keep storage modest.
-  persistence:
-    enabled: true
-    size: 20Gi
-
-# Bundled PostgreSQL — keep footprint small enough to coexist with Artifactory.
-postgresql:
-  enabled: true
-  postgresqlExtendedConf:
-    max_connections: 100
-    shared_buffers: 256MB
-  primary:
-    persistence:
-      enabled: true
-      size: 10Gi
+  # Single-replica Artifactory with constrained heap for the 16 GiB node.
+  artifactory:
+    replicaCount: 1
     resources:
       requests:
-        cpu: "250m"
-        memory: "512Mi"
-      limits:
         cpu: "500m"
-        memory: "1Gi"
+        memory: "2Gi"
+      limits:
+        cpu: "1500m"
+        memory: "3Gi"
+    javaOpts:
+      xms: "1g"
+      xmx: "2g"
+    persistence:
+      enabled: true
+      size: 20Gi
 
-# Disable heavy optional components that the OSS chart may enable by default.
-nginx:
-  enabled: false
+  # Disable nginx LoadBalancer to save resources on the Spot node.
+  nginx:
+    enabled: false
 
-ingress:
-  enabled: false
+  ingress:
+    enabled: false
 
-# Keep init / sidecar budgets low on a constrained node.
-waitForDatabase: true
+  # Bundled PostgreSQL — keep footprint small enough to coexist with Artifactory.
+  postgresql:
+    enabled: true
+    primary:
+      persistence:
+        enabled: true
+        size: 10Gi
+      resources:
+        requests:
+          cpu: "250m"
+          memory: "512Mi"
+        limits:
+          cpu: "500m"
+          memory: "1Gi"
+
+  waitForDatabase: true
+
+  # Disable optional platform add-ons that the parent chart may enable.
+  jfconnect:
+    enabled: false
+  rtfs:
+    enabled: false
+  onemodel:
+    enabled: false
+  evidence:
+    enabled: false
+  apptrust:
+    enabled: false
