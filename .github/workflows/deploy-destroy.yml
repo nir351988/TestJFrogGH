@@ -18,6 +18,7 @@ env:
   PROJECT_ID: ${{ secrets.PROJECT_ID }}
   TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
   GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+  GH_PAT: ${{ secrets.GH_PAT }}
   TF_WORKING_DIR: terraform
   CLUSTER_NAME: jfrog-gke
   CLUSTER_ZONE: us-central1-a
@@ -116,6 +117,27 @@ jobs:
           kubectl -n argocd wait --for=condition=available --timeout=600s deployment/argocd-redis
           kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=600s
           echo "Argo CD control plane is ready."
+
+      - name: Register private GitHub repo with Argo CD
+        working-directory: ${{ github.workspace }}
+        env:
+          GIT_REPO_URL: https://github.com/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_PAT:-}" ]]; then
+            echo "::warning::GH_PAT secret is empty — skipping Argo CD repo registration"
+            exit 0
+          fi
+          # Allows Argo CD to pull from this GitHub repo (values, future apps).
+          kubectl -n argocd delete secret repo-github --ignore-not-found
+          kubectl -n argocd create secret generic repo-github \
+            --from-literal=type=git \
+            --from-literal=url="${GIT_REPO_URL}" \
+            --from-literal=username=x-access-token \
+            --from-literal=password="${GH_PAT}"
+          kubectl -n argocd label secret repo-github \
+            argocd.argoproj.io/secret-type=repository --overwrite
+          echo "Registered ${GIT_REPO_URL} with Argo CD using GH_PAT"
 
       - name: Ensure jfrog namespace exists
         working-directory: ${{ github.workspace }}
