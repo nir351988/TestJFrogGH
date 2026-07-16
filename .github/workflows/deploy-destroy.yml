@@ -1,0 +1,194 @@
+name: Deploy / Destroy GKE + Artifactory OSS
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "infra-config.yaml"
+      - "terraform/**"
+      - "kubernetes/**"
+      - ".github/workflows/deploy-destroy.yml"
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_ID: ${{ secrets.PROJECT_ID }}
+  TF_STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+  GOOGLE_CREDENTIALS: ${{ secrets.GOOGLE_CREDENTIALS }}
+  TF_WORKING_DIR: terraform
+  CLUSTER_NAME: jfrog-gke
+  CLUSTER_ZONE: us-central1-a
+
+jobs:
+  read-state:
+    name: Read infra-config state
+    runs-on: ubuntu-latest
+    outputs:
+      state: ${{ steps.config.outputs.state }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Parse infra-config.yaml
+        id: config
+        run: |
+          set -euo pipefail
+          STATE="$(awk '/^[[:space:]]*state:[[:space:]]*/ { print $2; exit }' infra-config.yaml | tr -d '"' | tr -d "'")"
+          echo "Resolved pipeline state: ${STATE}"
+          if [[ "${STATE}" != "active" && "${STATE}" != "destroy" ]]; then
+            echo "::error::infra-config.yaml state must be 'active' or 'destroy' (got: ${STATE})"
+            exit 1
+          fi
+          echo "state=${STATE}" >> "${GITHUB_OUTPUT}"
+
+  deploy:
+    name: Terraform apply + ArgoCD + Artifactory
+    needs: read-state
+    if: needs.read-state.outputs.state == 'active'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.TF_WORKING_DIR }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ env.GOOGLE_CREDENTIALS }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.PROJECT_ID }}
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.29.7
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.6.6"
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -reconfigure
+
+      - name: Terraform Apply
+        run: |
+          terraform apply -auto-approve \
+            -var="project_id=${PROJECT_ID}" \
+            -var="region=us-central1" \
+            -var="zone=${CLUSTER_ZONE}" \
+            -var="cluster_name=${CLUSTER_NAME}"
+
+      - name: Get GKE credentials
+        working-directory: ${{ github.workspace }}
+        run: |
+          gcloud container clusters get-credentials "${CLUSTER_NAME}" \
+            --zone "${CLUSTER_ZONE}" \
+            --project "${PROJECT_ID}"
+
+      - name: Install Argo CD
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply -n argocd \
+            -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+
+      - name: Wait for Argo CD components
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          echo "Waiting for Argo CD deployments to become available..."
+          kubectl -n argocd wait --for=condition=available --timeout=600s deployment/argocd-server
+          kubectl -n argocd wait --for=condition=available --timeout=600s deployment/argocd-repo-server
+          kubectl -n argocd wait --for=condition=available --timeout=600s deployment/argocd-applicationset-controller
+          kubectl -n argocd wait --for=condition=available --timeout=600s deployment/argocd-redis
+          kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=600s
+          echo "Argo CD control plane is ready."
+
+      - name: Ensure jfrog namespace exists
+        working-directory: ${{ github.workspace }}
+        run: |
+          kubectl create namespace jfrog --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply Artifactory Argo CD Application
+        working-directory: ${{ github.workspace }}
+        env:
+          GIT_REPO_URL: https://github.com/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! command -v envsubst >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq gettext-base
+          fi
+          # Keep values.yaml in sync with the canonical jfrog-values.yaml before apply.
+          cp -f kubernetes/jfrog-values.yaml kubernetes/values.yaml
+          envsubst '${GIT_REPO_URL}' < kubernetes/jfrog-argocd-app.yaml | kubectl apply -f -
+          echo "Argo CD Application artifactory-oss submitted."
+          kubectl -n argocd get application artifactory-oss -o wide
+
+  destroy:
+    name: Terraform destroy
+    needs: read-state
+    if: needs.read-state.outputs.state == 'destroy'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.TF_WORKING_DIR }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ env.GOOGLE_CREDENTIALS }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.PROJECT_ID }}
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.6.6"
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -reconfigure
+
+      - name: Terraform Destroy (validated)
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          cd terraform
+          terraform destroy -auto-approve \
+            -var="project_id=${PROJECT_ID}" \
+            -var="region=us-central1" \
+            -var="zone=${CLUSTER_ZONE}" \
+            -var="cluster_name=${CLUSTER_NAME}" \
+            2>&1 | tee "${GITHUB_WORKSPACE}/destroy.log"
+
+          echo "---- destroy.log (tail) ----"
+          tail -n 50 "${GITHUB_WORKSPACE}/destroy.log"
+
+          if grep -q "Destroy complete!" "${GITHUB_WORKSPACE}/destroy.log"; then
+            echo "Validated: Destroy complete! found in destroy.log"
+          else
+            echo "::error::Destroy validation failed — 'Destroy complete!' not found in destroy.log"
+            exit 1
+          fi

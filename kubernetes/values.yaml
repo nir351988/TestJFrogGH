@@ -1,0 +1,51 @@
+# Minimal resource overrides for Artifactory OSS on a single e2-standard-4
+# Spot node (4 vCPU / 16 GiB). Tuned so Artifactory + PostgreSQL + ArgoCD fit.
+#
+# Chart: https://charts.jfrog.io — artifactory-oss
+# Referenced by the Argo CD Application as kubernetes/values.yaml
+
+# Single-replica Artifactory with constrained heap for the 16 GiB node.
+artifactory:
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: "500m"
+      memory: "2Gi"
+    limits:
+      cpu: "1500m"
+      memory: "3Gi"
+  javaOpts:
+    xms: "1g"
+    xmx: "2g"
+  # Avoid PVC resize surprises on Spot churn; keep storage modest.
+  persistence:
+    enabled: true
+    size: 20Gi
+
+# Bundled PostgreSQL — keep footprint small enough to coexist with Artifactory.
+postgresql:
+  enabled: true
+  postgresqlExtendedConf:
+    max_connections: 100
+    shared_buffers: 256MB
+  primary:
+    persistence:
+      enabled: true
+      size: 10Gi
+    resources:
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+      limits:
+        cpu: "500m"
+        memory: "1Gi"
+
+# Disable heavy optional components that the OSS chart may enable by default.
+nginx:
+  enabled: false
+
+ingress:
+  enabled: false
+
+# Keep init / sidecar budgets low on a constrained node.
+waitForDatabase: true

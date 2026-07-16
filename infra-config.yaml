@@ -1,0 +1,4 @@
+# Infrastructure lifecycle control for the GitHub Actions pipeline.
+# - state: active  -> terraform apply + ArgoCD / Artifactory deployment
+# - state: destroy -> terraform destroy (skip deployment)
+state: active
