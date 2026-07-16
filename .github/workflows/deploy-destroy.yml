@@ -124,18 +124,41 @@ jobs:
 
       - name: Apply Artifactory Argo CD Application
         working-directory: ${{ github.workspace }}
-        env:
-          GIT_REPO_URL: https://github.com/${{ github.repository }}
         run: |
           set -euo pipefail
-          if ! command -v envsubst >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq gettext-base
-          fi
-          # Keep values.yaml in sync with the canonical jfrog-values.yaml before apply.
+          # Keep values.yaml in sync with the canonical jfrog-values.yaml.
           cp -f kubernetes/jfrog-values.yaml kubernetes/values.yaml
-          envsubst '${GIT_REPO_URL}' < kubernetes/jfrog-argocd-app.yaml | kubectl apply -f -
+
+          # Inject values.yaml into the Application as helm.values (values.yaml pin).
+          python3 - <<'PY'
+          from pathlib import Path
+
+          app_path = Path("kubernetes/jfrog-argocd-app.yaml")
+          values_lines = Path("kubernetes/values.yaml").read_text(encoding="utf-8").splitlines()
+          # First line replaces the placeholder in-situ; remaining lines keep block indent.
+          rendered = []
+          for idx, line in enumerate(values_lines):
+              if idx == 0:
+                  rendered.append(line)
+              else:
+                  rendered.append(("        " + line) if line else "")
+          text = app_path.read_text(encoding="utf-8")
+          if "__HELM_VALUES_PLACEHOLDER__" not in text:
+              raise SystemExit("placeholder __HELM_VALUES_PLACEHOLDER__ missing from Application manifest")
+          app_path.write_text(
+              text.replace("__HELM_VALUES_PLACEHOLDER__", "\n".join(rendered)),
+              encoding="utf-8",
+          )
+          print("Injected kubernetes/values.yaml into Application helm.values")
+          PY
+
+          kubectl apply -f kubernetes/jfrog-argocd-app.yaml
           echo "Argo CD Application artifactory-oss submitted."
           kubectl -n argocd get application artifactory-oss -o wide
+          # Give the controller a moment, then surface sync status for the CI log.
+          sleep 15
+          kubectl -n argocd get application artifactory-oss -o jsonpath='{.status.sync.status}/{.status.health.status}{"\n"}'
+          kubectl -n argocd get application artifactory-oss -o jsonpath='{range .status.conditions[*]}{.type}={.message}{"\n"}{end}'
 
   destroy:
     name: Terraform destroy

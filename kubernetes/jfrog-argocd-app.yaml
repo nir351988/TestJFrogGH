@@ -11,22 +11,18 @@ metadata:
 spec:
   project: default
 
-  # Multi-source Application:
-  # 1) Official artifactory-oss Helm chart from charts.jfrog.io (107.90.x)
-  # 2) This Git repo as the $values ref — helm valueFiles resolves to values.yaml
-  #    via kubernetes/jfrog-values.yaml (copied/aliased as values.yaml in-repo layout).
-  # GIT_REPO_URL is substituted by the deploy workflow (envsubst) before apply.
-  sources:
-    - repoURL: https://charts.jfrog.io
-      chart: artifactory-oss
-      targetRevision: 107.90.x
-      helm:
-        releaseName: artifactory-oss
-        valueFiles:
-          - $values/kubernetes/values.yaml
-    - repoURL: ${GIT_REPO_URL}
-      targetRevision: HEAD
-      ref: values
+  # Official artifactory-oss Helm chart. Helm values are injected from
+  # kubernetes/jfrog-values.yaml (aliased as values.yaml) by the deploy workflow
+  # so Argo CD does not need credentials to a private GitHub repository.
+  source:
+    repoURL: https://charts.jfrog.io
+    chart: artifactory-oss
+    targetRevision: 107.90.x
+    helm:
+      releaseName: artifactory-oss
+      # Placeholder replaced at apply-time with contents of kubernetes/values.yaml
+      values: |
+        __HELM_VALUES_PLACEHOLDER__
 
   destination:
     server: https://kubernetes.default.svc
