@@ -49,3 +49,11 @@ spec:
       kind: Deployment
       jsonPointers:
         - /spec/replicas
+    # Postgres credentials are managed by kubernetes/postgresql-secret.yaml
+    # (applied by CI). Ignore Helm drift so Bitnami password helpers cannot
+    # regenerate secrets out from under an existing PVC.
+    - kind: Secret
+      name: artifactory-oss-postgresql
+      jsonPointers:
+        - /data
+        - /stringData

@@ -122,6 +122,15 @@ jobs:
         run: |
           kubectl create namespace jfrog --dry-run=client -o yaml | kubectl apply -f -
 
+      - name: Apply fixed PostgreSQL credentials secret
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          # Must exist before the Helm release creates the Postgres StatefulSet so the
+          # data directory is initialized with the same password Artifactory will use.
+          kubectl apply -f kubernetes/postgresql-secret.yaml
+          echo "Applied kubernetes/postgresql-secret.yaml"
+
       - name: Apply Artifactory Argo CD Application
         working-directory: ${{ github.workspace }}
         run: |

@@ -29,14 +29,17 @@ artifactory:
   ingress:
     enabled: false
 
-  # Fixed credentials so Postgres PVC and Artifactory secrets stay in sync across syncs.
+  # Use a pre-created Secret (applied by the deploy workflow) so Helm/Bitnami
+  # password helpers cannot regenerate credentials out from under Postgres.
   postgresql:
     enabled: true
     auth:
       username: artifactory
-      password: "AfOssP@ssw0rd2026"
       database: artifactory
-      postgresPassword: "PgOssP@ssw0rd2026"
+      existingSecret: artifactory-oss-postgresql
+      secretKeys:
+        userPasswordKey: postgresql-password
+        adminPasswordKey: postgresql-postgres-password
     primary:
       persistence:
         enabled: true
@@ -49,12 +52,9 @@ artifactory:
           cpu: "500m"
           memory: "1Gi"
 
-  # Required for PostgreSQL chart upgrades / existing installs.
   databaseUpgradeReady: "yes"
-
   waitForDatabase: true
 
-  # Disable optional platform add-ons that the parent chart may enable.
   jfconnect:
     enabled: false
   rtfs:
