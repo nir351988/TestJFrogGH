@@ -101,7 +101,8 @@ jobs:
         run: |
           set -euo pipefail
           kubectl create namespace argocd --dry-run=client -o yaml | kubectl apply -f -
-          kubectl apply -n argocd \
+          # Server-side apply avoids CRD annotation size limits on applicationsets.argoproj.io
+          kubectl apply -n argocd --server-side --force-conflicts \
             -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
 
       - name: Wait for Argo CD components
