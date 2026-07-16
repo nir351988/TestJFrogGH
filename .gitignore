@@ -28,3 +28,9 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# Local notes / secrets (never commit)
+credsandinfo
+**/credsandinfo
+*.pem
+*.p12
