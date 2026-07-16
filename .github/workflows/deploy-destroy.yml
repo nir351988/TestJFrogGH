@@ -1,6 +1,7 @@
 name: Deploy / Destroy GKE + Artifactory OSS
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
