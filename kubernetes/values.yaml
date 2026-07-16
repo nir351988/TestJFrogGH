@@ -29,9 +29,14 @@ artifactory:
   ingress:
     enabled: false
 
-  # Bundled PostgreSQL — keep footprint small enough to coexist with Artifactory.
+  # Fixed credentials so Postgres PVC and Artifactory secrets stay in sync across syncs.
   postgresql:
     enabled: true
+    auth:
+      username: artifactory
+      password: "AfOssP@ssw0rd2026"
+      database: artifactory
+      postgresPassword: "PgOssP@ssw0rd2026"
     primary:
       persistence:
         enabled: true
@@ -43,6 +48,9 @@ artifactory:
         limits:
           cpu: "500m"
           memory: "1Gi"
+
+  # Required for PostgreSQL chart upgrades / existing installs.
+  databaseUpgradeReady: "yes"
 
   waitForDatabase: true
 
