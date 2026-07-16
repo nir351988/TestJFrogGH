@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ProjectGCP11 — GKE + Artifactory OSS GitOps</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a2332;
+      --text: #e8eef6;
+      --muted: #93a4b8;
+      --accent: #3d8bfd;
+      --accent2: #2dd4bf;
+      --warn: #fbbf24;
+      --border: #2a3a4f;
+      --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+      --mono: "Cascadia Code", "Consolas", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      overflow: hidden;
+    }
+    .deck {
+      height: 100%;
+      width: 100%;
+      position: relative;
+    }
+    .slide {
+      display: none;
+      height: 100%;
+      padding: 4.5vh 6vw 8vh;
+      flex-direction: column;
+      justify-content: center;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    .slide.active { display: flex; animation: fade .28s ease; }
+    @keyframes fade {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: none; }
+    }
+    h1 {
+      font-size: clamp(1.8rem, 4.2vw, 2.8rem);
+      line-height: 1.15;
+      margin-bottom: .6rem;
+      letter-spacing: -0.02em;
+    }
+    h2 {
+      font-size: clamp(1.4rem, 3vw, 2rem);
+      margin-bottom: 1.2rem;
+      color: var(--accent2);
+      font-weight: 600;
+    }
+    .subtitle {
+      font-size: clamp(1rem, 2vw, 1.25rem);
+      color: var(--muted);
+      max-width: 42rem;
+      line-height: 1.45;
+    }
+    .eyebrow {
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      font-size: .75rem;
+      color: var(--accent);
+      margin-bottom: .75rem;
+      font-weight: 600;
+    }
+    ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: .65rem;
+      font-size: clamp(.95rem, 1.6vw, 1.15rem);
+      line-height: 1.4;
+    }
+    ul li::before {
+      content: "";
+      display: inline-block;
+      width: .45rem;
+      height: .45rem;
+      background: var(--accent);
+      border-radius: 50%;
+      margin-right: .65rem;
+      vertical-align: middle;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin-top: .5rem;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.1rem;
+    }
+    .card h3 {
+      font-size: .95rem;
+      color: var(--accent);
+      margin-bottom: .45rem;
+    }
+    .card p, .card li {
+      font-size: .88rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .card ul { gap: .35rem; }
+    .card ul li::before { background: var(--accent2); width: .35rem; height: .35rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: clamp(.85rem, 1.4vw, 1rem);
+      margin-top: .4rem;
+    }
+    th, td {
+      text-align: left;
+      padding: .55rem .7rem;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--accent2); font-weight: 600; }
+    td { color: var(--text); }
+    td:first-child { color: var(--muted); white-space: nowrap; }
+    code, .mono {
+      font-family: var(--mono);
+      font-size: .9em;
+      background: #0b1018;
+      padding: .1rem .35rem;
+      border-radius: 4px;
+      color: #9cdcfe;
+    }
+    pre.flow {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+      font-family: var(--mono);
+      font-size: clamp(.7rem, 1.2vw, .85rem);
+      line-height: 1.45;
+      color: #c5d4e8;
+      overflow: auto;
+      white-space: pre;
+    }
+    .footer-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: .65rem 1.25rem;
+      background: rgba(15, 20, 25, .92);
+      border-top: 1px solid var(--border);
+      font-size: .8rem;
+      color: var(--muted);
+      z-index: 10;
+    }
+    .progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 3px;
+      background: var(--accent);
+      z-index: 11;
+      transition: width .2s ease;
+    }
+    .nav-hint kbd {
+      font-family: var(--mono);
+      border: 1px solid var(--border);
+      padding: .1rem .35rem;
+      border-radius: 4px;
+      background: var(--panel);
+    }
+    .title-meta {
+      margin-top: 1.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: .6rem;
+    }
+    .pill {
+      border: 1px solid var(--border);
+      background: var(--panel);
+      padding: .35rem .7rem;
+      border-radius: 999px;
+      font-size: .8rem;
+      color: var(--muted);
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      align-items: start;
+    }
+    @media (max-width: 800px) {
+      .two-col { grid-template-columns: 1fr; }
+      .slide { padding: 3vh 5vw 10vh; }
+    }
+    .callout {
+      margin-top: 1rem;
+      padding: .85rem 1rem;
+      border-left: 3px solid var(--warn);
+      background: var(--panel);
+      color: var(--muted);
+      font-size: .95rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="progress" id="progress"></div>
+  <div class="deck" id="deck">
+
+    <!-- 1 -->
+    <section class="slide active">
+      <div class="eyebrow">GCP · GKE · GitOps · Artifactory OSS</div>
+      <h1>Automated GKE &amp; JFrog Artifactory OSS</h1>
+      <p class="subtitle">
+        End-to-end GitOps deployment: Terraform provisions Spot-based GKE;
+        Argo CD delivers Artifactory OSS; GitHub Actions orchestrates deploy and destroy.
+      </p>
+      <div class="title-meta">
+        <span class="pill">GCP project: projectgcp11</span>
+        <span class="pill">Git repo: TestJFrogGH</span>
+        <span class="pill">State: projectgcp11-tf-state</span>
+        <span class="pill">License: Artifactory OSS (free)</span>
+      </div>
+    </section>
+
+    <!-- 2 -->
+    <section class="slide">
+      <h2>Agenda</h2>
+      <ul>
+        <li>Problem statement &amp; goals</li>
+        <li>Solution architecture</li>
+        <li>Infrastructure (Terraform / GKE / networking)</li>
+        <li>GitOps delivery (Argo CD + Helm)</li>
+        <li>CI/CD lifecycle (active vs destroy)</li>
+        <li>Cost, security, and operations</li>
+        <li>Demo path &amp; acceptance criteria</li>
+      </ul>
+    </section>
+
+    <!-- 3 -->
+    <section class="slide">
+      <h2>Problem &amp; goals</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Problem</h3>
+          <p>Need a repeatable lab to stand up Artifactory on GKE without manual clicks, and tear it down cleanly when idle.</p>
+        </div>
+        <div class="card">
+          <h3>Goals</h3>
+          <ul>
+            <li>IaC for VPC + GKE</li>
+            <li>GitOps for Artifactory OSS</li>
+            <li>One-file lifecycle switch</li>
+            <li>Low cost (Spot nodes)</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Non-goals</h3>
+          <ul>
+            <li>Commercial JFrog license</li>
+            <li>Multi-region HA</li>
+            <li>Production hardening</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section class="slide">
+      <h2>Naming map</h2>
+      <table>
+        <thead>
+          <tr><th>Layer</th><th>Name</th><th>Purpose</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>GCP project</td><td><code>projectgcp11</code></td><td>Cloud resources &amp; billing</td></tr>
+          <tr><td>GitHub repo</td><td><code>TestJFrogGH</code></td><td>GitOps source + Actions</td></tr>
+          <tr><td>State bucket</td><td><code>projectgcp11-tf-state</code></td><td>Terraform remote state</td></tr>
+          <tr><td>Cluster</td><td><code>jfrog-gke</code></td><td>Zonal GKE in us-central1-a</td></tr>
+        </tbody>
+      </table>
+      <div class="callout">
+        <strong>Remember:</strong> ProjectGCP11 is the GCP project; TestJFrogGH is the GitHub GitOps repository. Both are required for their own purpose.
+      </div>
+    </section>
+
+    <!-- 5 -->
+    <section class="slide">
+      <h2>Architecture overview</h2>
+      <pre class="flow">GitHub (TestJFrogGH)
+    │  push / workflow_dispatch
+    ▼
+GitHub Actions  ──reads──► infra-config.yaml
+    │                         │
+    │            ┌────────────┴────────────┐
+    │            ▼                         ▼
+    │     state: active              state: destroy
+    │            │                         │
+    │     terraform apply           terraform destroy
+    │            │                   + validate log
+    │            ▼
+    │     GKE + VPC + Spot nodes
+    │            │
+    │     Argo CD + GH_PAT repo secret
+    │            │
+    │     Artifactory OSS Application
+    ▼
+Cluster namespaces: argocd / jfrog</pre>
+    </section>
+
+    <!-- 6 -->
+    <section class="slide">
+      <h2>Technology stack</h2>
+      <div class="grid">
+        <div class="card"><h3>Cloud</h3><p>GCP · GKE · VPC · Cloud NAT · GCS state</p></div>
+        <div class="card"><h3>IaC</h3><p>Terraform ≥ 1.0 · Google provider ~> 5.0</p></div>
+        <div class="card"><h3>GitOps</h3><p>Argo CD · Helm chart artifactory-oss 107.90.x</p></div>
+        <div class="card"><h3>CI/CD</h3><p>GitHub Actions · infra-config state switch</p></div>
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section class="slide">
+      <h2>Infrastructure (Terraform)</h2>
+      <div class="two-col">
+        <div>
+          <ul>
+            <li>Custom VPC <code>jfrog-vpc</code></li>
+            <li>Subnet <code>10.10.0.0/24</code></li>
+            <li>Secondary ranges for pods/services</li>
+            <li>Cloud NAT for private node egress</li>
+            <li>GCS backend prefix <code>terraform/state</code></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>GKE node pool</h3>
+          <ul>
+            <li>Spot VMs</li>
+            <li><code>e2-standard-4</code></li>
+            <li>Min 1 / Max 3 nodes</li>
+            <li>Zone: us-central1-a</li>
+            <li>Private nodes + public API</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8 -->
+    <section class="slide">
+      <h2>GitOps: Argo CD + Artifactory</h2>
+      <ul>
+        <li>Argo CD installed from upstream <code>stable</code> manifests (server-side apply)</li>
+        <li>Application deploys <code>artifactory-oss</code> from <code>charts.jfrog.io</code></li>
+        <li>Values nested under <code>artifactory:</code> (OSS wraps parent chart)</li>
+        <li>Helm values injected at apply time; repo also registered via <code>GH_PAT</code></li>
+        <li>Namespace <code>jfrog</code>; nginx disabled to save cost/resources</li>
+      </ul>
+    </section>
+
+    <!-- 9 -->
+    <section class="slide">
+      <h2>CI/CD lifecycle switch</h2>
+      <pre class="flow"># infra-config.yaml
+state: active    # → terraform apply + Argo CD + Artifactory
+# state: destroy # → terraform destroy | tee destroy.log
+                 #    must contain "Destroy complete!"</pre>
+      <div class="grid" style="margin-top:1rem">
+        <div class="card">
+          <h3>Secrets</h3>
+          <ul>
+            <li>PROJECT_ID</li>
+            <li>TF_STATE_BUCKET</li>
+            <li>GOOGLE_CREDENTIALS</li>
+            <li>GH_PAT</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Triggers</h3>
+          <ul>
+            <li>Push to <code>main</code> (path filters)</li>
+            <li><code>workflow_dispatch</code> manual run</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10 -->
+    <section class="slide">
+      <h2>Repository layout</h2>
+      <pre class="flow">TestJFrogGH/
+├── infra-config.yaml
+├── docs/
+│   ├── PROJECT_DOCUMENTATION.md
+│   └── PRESENTATION.html          ← this deck
+├── terraform/   main.tf · variables.tf · outputs.tf
+├── kubernetes/  Argo app · values · postgres secret
+└── .github/workflows/deploy-destroy.yml</pre>
+    </section>
+
+    <!-- 11 -->
+    <section class="slide">
+      <h2>Cost &amp; sizing</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Cost levers</h3>
+          <ul>
+            <li>Spot node pool</li>
+            <li>Min replicas = 1</li>
+            <li>No nginx LoadBalancer</li>
+            <li>Zonal (not regional) cluster</li>
+            <li>Destroy when idle</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Artifactory tuning</h3>
+          <ul>
+            <li>Heap 1g / 2g</li>
+            <li>CPU 500m–1500m</li>
+            <li>Memory 2–3 Gi</li>
+            <li>Postgres slim resources</li>
+            <li>Optional JF modules off</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 12 -->
+    <section class="slide">
+      <h2>Security (test posture)</h2>
+      <ul>
+        <li>SA JSON key in Actions secrets (lab OK; prefer WIF in prod)</li>
+        <li>Fixed Postgres secret + Argo ignoreDifferences prevents password drift</li>
+        <li>Private GKE nodes; CI uses public control-plane endpoint</li>
+        <li>Master authorized networks open for CI — tighten later</li>
+        <li>Local credential notes files are gitignored</li>
+      </ul>
+    </section>
+
+    <!-- 13 -->
+    <section class="slide">
+      <h2>Demo / verification</h2>
+      <ol style="list-style: decimal; padding-left: 1.2rem; display:flex; flex-direction:column; gap:.55rem; font-size:1.05rem">
+        <li>Confirm <code>state: active</code> and push (or Run workflow)</li>
+        <li><code>kubectl -n argocd get application artifactory-oss</code> → Healthy</li>
+        <li><code>kubectl -n jfrog get pods</code> → Artifactory + Postgres Ready</li>
+        <li>Port-forward <code>svc/artifactory-oss 8082</code></li>
+        <li><code>GET /artifactory/api/system/ping</code> → <strong>OK</strong></li>
+        <li>Optional: set <code>state: destroy</code> and validate teardown</li>
+      </ol>
+    </section>
+
+    <!-- 14 -->
+    <section class="slide">
+      <h2>Key lessons learned</h2>
+      <ul>
+        <li>Artifactory OSS chart values nest under <code>artifactory:</code></li>
+        <li>Argo CD install needs server-side apply for large CRDs</li>
+        <li>GKE auth plugin required for kubectl in Actions</li>
+        <li>Helm password helpers + PVCs need fixed <code>existingSecret</code></li>
+        <li>Separate GCP project ID from GitHub repo name clearly</li>
+      </ul>
+    </section>
+
+    <!-- 15 -->
+    <section class="slide">
+      <div class="eyebrow">Thank you</div>
+      <h1>Questions?</h1>
+      <p class="subtitle">
+        Full write-up: <span class="mono">docs/PROJECT_DOCUMENTATION.md</span><br />
+        Repo: <span class="mono">github.com/nir351988/TestJFrogGH</span><br />
+        GCP project: <span class="mono">projectgcp11</span>
+      </p>
+      <div class="title-meta">
+        <span class="pill">← → or Space to navigate</span>
+        <span class="pill">Esc = first slide</span>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="footer-bar">
+    <span>ProjectGCP11 / TestJFrogGH — GKE + Artifactory OSS</span>
+    <span class="nav-hint"><kbd>←</kbd> <kbd>→</kbd> <kbd>Space</kbd></span>
+    <span id="counter">1 / 15</span>
+  </div>
+
+  <script>
+    const slides = [...document.querySelectorAll(".slide")];
+    let i = 0;
+    const counter = document.getElementById("counter");
+    const progress = document.getElementById("progress");
+
+    function show(n) {
+      i = Math.max(0, Math.min(slides.length - 1, n));
+      slides.forEach((s, idx) => s.classList.toggle("active", idx === i));
+      counter.textContent = (i + 1) + " / " + slides.length;
+      progress.style.width = ((i + 1) / slides.length * 100) + "%";
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (["ArrowRight", "PageDown", " ", "Enter"].includes(e.key)) {
+        e.preventDefault(); show(i + 1);
+      } else if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) {
+        e.preventDefault(); show(i - 1);
+      } else if (e.key === "Home" || e.key === "Escape") {
+        show(0);
+      } else if (e.key === "End") {
+        show(slides.length - 1);
+      }
+    });
+
+    let touchX = null;
+    document.addEventListener("touchstart", (e) => { touchX = e.changedTouches[0].screenX; });
+    document.addEventListener("touchend", (e) => {
+      if (touchX === null) return;
+      const dx = e.changedTouches[0].screenX - touchX;
+      if (Math.abs(dx) > 40) show(i + (dx < 0 ? 1 : -1));
+      touchX = null;
+    });
+
+    show(0);
+  </script>
+</body>
+</html>
