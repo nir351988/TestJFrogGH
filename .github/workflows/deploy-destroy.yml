@@ -21,6 +21,8 @@ env:
   TF_WORKING_DIR: terraform
   CLUSTER_NAME: jfrog-gke
   CLUSTER_ZONE: us-central1-a
+  USE_GKE_GCLOUD_AUTH_PLUGIN: "True"
+  CLOUDSDK_CONTAINER_USE_APPLICATION_DEFAULT_CREDENTIALS: "true"
 
 jobs:
   read-state:
@@ -65,11 +67,7 @@ jobs:
         uses: google-github-actions/setup-gcloud@v2
         with:
           project_id: ${{ env.PROJECT_ID }}
-
-      - name: Install kubectl
-        uses: azure/setup-kubectl@v4
-        with:
-          version: v1.29.7
+          install_components: "gke-gcloud-auth-plugin,kubectl"
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
@@ -92,11 +90,11 @@ jobs:
             -var="cluster_name=${CLUSTER_NAME}"
 
       - name: Get GKE credentials
-        working-directory: ${{ github.workspace }}
-        run: |
-          gcloud container clusters get-credentials "${CLUSTER_NAME}" \
-            --zone "${CLUSTER_ZONE}" \
-            --project "${PROJECT_ID}"
+        uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ env.CLUSTER_NAME }}
+          location: ${{ env.CLUSTER_ZONE }}
+          project_id: ${{ env.PROJECT_ID }}
 
       - name: Install Argo CD
         working-directory: ${{ github.workspace }}
